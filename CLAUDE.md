@@ -8,11 +8,10 @@ entrar manualmente a la calculadora de Mastercard.
 
 ## Stack
 
-- Node.js + TypeScript
-- `axios` para HTTP
-- `node-cron` para la tarea programada
-- `dotenv` para config
-- Docker (imagen contenida corriendo el proceso con el cron adentro)
+- Deno + TypeScript (sin build step, corre .ts directo)
+- `fetch` nativo para HTTP
+- `node-cron` (vía npm compat de Deno) para la tarea programada
+- Docker (imagen `denoland/deno`, single-stage)
 - Telegram Bot API (HTTP directo, no requiere librería pesada)
 
 ## Fuente de datos: endpoint de Mastercard
@@ -73,9 +72,8 @@ cacheado.
 2. **Manejo de errores**: si el endpoint falla o la fecha (`fxDate`) viene
    desfasada más de 1 día respecto a hoy, mandar un mensaje de aviso en vez
    de fallar en silencio (ej. "⚠️ No pude obtener el tipo de cambio hoy").
-3. **Comando manual opcional**: si se usa `node-telegram-bot-api` o polling
-   simple, soportar un comando `/rate` para consultar on-demand sin esperar
-   al cron de las 7am (nice-to-have, no crítico).
+3. **Ejecución manual**: `deno task now` para consultar on-demand sin
+   esperar al cron de las 7am.
 
 ## Configuración (.env)
 
@@ -89,40 +87,46 @@ TELEGRAM_CHAT_ID=
   chat personal de Angelo con el bot, obtenido vía `getUpdates` después de
   mandarle un primer mensaje al bot)
 
-## Estructura de archivos sugerida
+Deno carga `.env` automáticamente con el flag `--env` (configurado en
+`deno.json` tasks). En Docker/Dokploy las variables se inyectan directo
+al contenedor.
+
+## Estructura de archivos
 
 ```
 mc-rate-bot/
 ├── src/
-│   ├── mastercardRate.ts   # cliente del endpoint de Mastercard
+│   ├── mastercard_rate.ts  # cliente del endpoint de Mastercard
 │   ├── telegram.ts         # helper para mandar mensajes por Telegram
 │   ├── cron.ts             # definición del cron job (7am America/Tijuana)
-│   └── index.ts            # entry point, arranca el cron
-├── .env
-├── package.json
-├── tsconfig.json
+│   └── main.ts             # entry point, arranca el cron
+├── deno.json               # tasks, import map, compiler options
 ├── Dockerfile
-└── .dockerignore
+├── .dockerignore
+└── .env                    # solo local, gitignored
+```
+
+## Tasks
+
+```bash
+deno task start   # arranca el cron (modo normal)
+deno task now     # consulta inmediata y exit
 ```
 
 ## Despliegue
 
 - VPS propio, contenedorizado con Docker para desplegar vía **Dokploy**.
-- El proceso Node corre de forma persistente (no es un cron del SO, sino
-  `node-cron` corriendo dentro del propio proceso Node en foreground), así
-  que el contenedor solo necesita mantenerse vivo — no requiere `cron`
-  del sistema operativo ni supervisor externo tipo PM2.
-- `Dockerfile` multi-stage: build de TypeScript en una etapa, imagen final
-  ligera (`node:20-alpine` o similar) solo con `dist/` + `node_modules`
-  de producción.
+- El proceso Deno corre de forma persistente (no es un cron del SO, sino
+  `node-cron` corriendo dentro del propio proceso en foreground), así
+  que el contenedor solo necesita mantenerse vivo.
+- `Dockerfile` single-stage: imagen `denoland/deno`, copia source y
+  cachea dependencias. No hay build step porque Deno corre TypeScript
+  directo.
 - Variables de entorno (`TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`) se
   configuran directamente en Dokploy (no se sube el `.env` al repo).
-- Zona horaria del contenedor debe fijarse a `America/Tijuana` (o el cron
-  debe especificarla explícitamente en `node-cron`) para que el 7am sea
-  hora local y no UTC.
-- Healthcheck opcional: endpoint HTTP simple (`GET /health`) si se quiere
-  que Dokploy monitoree que el proceso sigue vivo, aunque no es
-  estrictamente necesario para un bot sin tráfico entrante.
+- Zona horaria del contenedor se fija a `America/Tijuana` vía `ENV TZ`,
+  y el cron la especifica explícitamente en `node-cron` para que el 7am
+  sea hora local y no UTC.
 
 ## Fuera de alcance (por ahora)
 

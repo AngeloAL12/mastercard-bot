@@ -1,0 +1,12 @@
+{
+  "tasks": {
+    "start": "deno run --env --allow-net --allow-env src/main.ts",
+    "now": "deno run --env --allow-net --allow-env src/main.ts --now"
+  },
+  "imports": {
+    "node-cron": "npm:node-cron@^3.0.3"
+  },
+  "compilerOptions": {
+    "strict": true
+  }
+}

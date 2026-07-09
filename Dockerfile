@@ -1,19 +1,13 @@
-FROM node:22-alpine AS builder
-
-WORKDIR /app
-COPY package*.json ./
-RUN npm ci
-COPY tsconfig.json ./
-COPY src ./src
-RUN npm run build
-
-FROM node:22-alpine AS runner
+FROM denoland/deno:2.3.2
 
 ENV TZ=America/Tijuana
 
 WORKDIR /app
-COPY package*.json ./
-RUN npm ci --omit=dev
-COPY --from=builder /app/dist ./dist
 
-CMD ["node", "dist/index.js"]
+COPY deno.json ./
+RUN deno install
+
+COPY src ./src
+RUN deno cache src/main.ts
+
+CMD ["deno", "run", "--allow-net", "--allow-env", "src/main.ts"]
